@@ -10,6 +10,12 @@ const loansRouter = require('./routes/loans');
 const paymentsRouter = require('./routes/payments');
 const repaymentsRouter = require('./routes/repayments');
 const dashboardRouter = require('./routes/dashboard');
+const reportsRouter = require('./routes/reports');
+const overdueRouter = require('./routes/overdue');
+const expensesRouter = require('./routes/expenses');
+const authRouter = require('./routes/auth');
+const settingsRouter = require('./routes/settings');
+const notificationsRouter = require('./routes/notifications');
 
 const app = express();
 
@@ -32,6 +38,13 @@ app.use('/api/loans', loansRouter);
 app.use('/api/payments', paymentsRouter);
 app.use('/api/repayments', repaymentsRouter);
 app.use('/api/dashboard', dashboardRouter);
+app.use('/api/reports', reportsRouter);
+app.use('/api/overdue', overdueRouter);
+app.use('/api/expenses', expensesRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/settings', settingsRouter);
+app.use('/api/notifications', notificationsRouter);
+
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {

@@ -1,16 +1,26 @@
-export default function StatCard({ title, value, subtitle, color = 'blue' }) {
-    const colors = {
-      blue: 'bg-blue-50 border-blue-200 text-blue-700',
-      green: 'bg-green-50 border-green-200 text-green-700',
-      red: 'bg-red-50 border-red-200 text-red-700',
-      yellow: 'bg-yellow-50 border-yellow-200 text-yellow-700',
-    };
-  
+export default function StatCard({ title, value, subtitle, trend, glowColor = '#C9A84C' }) {
     return (
-      <div className={`rounded-xl border p-5 ${colors[color]}`}>
-        <p className="text-sm font-medium opacity-70">{title}</p>
-        <p className="text-3xl font-bold mt-1">{value}</p>
-        {subtitle && <p className="text-xs mt-1 opacity-60">{subtitle}</p>}
+      <div style={{
+        background: 'var(--bg-card)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 16,
+        padding: '18px 20px',
+        position: 'relative',
+        overflow: 'hidden'
+      }}>
+        <div style={{
+          position: 'absolute', top: -16, right: -16,
+          width: 64, height: 64, borderRadius: '50%',
+          background: glowColor, opacity: 0.12
+        }} />
+        <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 10 }}>
+          {title}
+        </div>
+        <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', letterSpacing: -0.5 }}>
+          {value}
+        </div>
+        {subtitle && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>{subtitle}</div>}
+        {trend && <div style={{ fontSize: 11, color: glowColor, marginTop: 6, fontWeight: 500 }}>{trend}</div>}
       </div>
     );
   }
