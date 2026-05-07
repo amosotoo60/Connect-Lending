@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import {
+  BarChart, Bar,
+  XAxis, YAxis, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell
+} from 'recharts';
 import api from '../api/axios';
 import StatCard from '../components/StatCard';
+import { exportCSV } from '../utils/exportCSV';
 
 const PIE_COLORS = ['#C9A84C', '#10B981', '#EF4444'];
 
@@ -32,6 +37,27 @@ const Badge = ({ label, type = 'gold' }) => {
   );
 };
 
+const ExportBtn = ({ onClick }) => (
+  <button
+    onClick={onClick}
+    style={{
+      background: 'rgba(255,255,255,0.06)',
+      border: '1px solid var(--border-glass)',
+      borderRadius: 8,
+      padding: '5px 12px',
+      fontSize: 11,
+      color: 'var(--text-secondary)',
+      cursor: 'pointer',
+      fontWeight: 500,
+      display: 'flex',
+      alignItems: 'center',
+      gap: 5
+    }}
+  >
+    ↓ CSV
+  </button>
+);
+
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -48,19 +74,17 @@ export default function Dashboard() {
     </div>
   );
 
-  const { summary, recent_payments, recent_loans } = data;
-  const collectionRate = summary.total_disbursed > 0 ? ((summary.total_collected / summary.total_disbursed) * 100).toFixed(1) : 0;
+  const { summary, recent_payments, recent_loans, upcoming_payments, monthly_collections } = data;
+
+  const collectionRate = summary.total_disbursed > 0
+    ? ((summary.total_collected / summary.total_disbursed) * 100).toFixed(1)
+    : 0;
 
   const pieData = [
     { name: 'Active', value: summary.active_loans },
     { name: 'Paid', value: summary.paid_loans },
     { name: 'Defaulted', value: summary.defaulted_loans },
   ].filter(d => d.value > 0);
-
-  const chartData = recent_payments.map((p, i) => ({
-    name: `#${i + 1}`,
-    amount: parseFloat(p.amount_paid)
-  }));
 
   const statusBadge = (status) => {
     if (status === 'active') return <Badge label="Active" type="gold" />;
@@ -71,11 +95,25 @@ export default function Dashboard() {
   const methodBadge = (method) => {
     if (method === 'mobile_money') return <Badge label="Mobile Money" type="green" />;
     if (method === 'bank_transfer') return <Badge label="Bank Transfer" type="gold" />;
-    return <Badge label={method} type="gray" />;
+    return <Badge label={method || 'Cash'} type="gray" />;
   };
 
+  const daysUntil = (dateStr) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const due = new Date(dateStr);
+    due.setHours(0, 0, 0, 0);
+    const diff = Math.round((due - today) / (1000 * 60 * 60 * 24));
+    if (diff === 0) return { label: 'Today', color: 'var(--danger)' };
+    if (diff === 1) return { label: 'Tomorrow', color: 'var(--gold)' };
+    return { label: `${diff}d`, color: 'var(--text-secondary)' };
+  };
+
+  // Current month name
+  const thisMonth = new Date().toLocaleString('default', { month: 'long' });
+
   return (
-    <div style={{ maxWidth: 1100 }}>
+    <div style={{ maxWidth: 1200 }}>
 
       {/* Header */}
       <div style={{ marginBottom: 28 }}>
@@ -83,48 +121,49 @@ export default function Dashboard() {
         <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>ConnectLending — Ghana Operations</p>
       </div>
 
-      {/* Stat Cards */}
+      {/* Stat Cards Row 1 — All-time */}
+      <p style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8, fontWeight: 600 }}>All Time</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
         <StatCard title="Total Disbursed" value={`GHS ${summary.total_disbursed.toLocaleString()}`} trend="Capital deployed" glowColor="#C9A84C" />
         <StatCard title="Total Collected" value={`GHS ${summary.total_collected.toLocaleString()}`} trend={`${collectionRate}% collection rate`} glowColor="#10B981" />
-        <StatCard title="Active Loans" value={summary.active_loans} subtitle={`${summary.total_loans} total`} glowColor="#6366F1" />
-        <StatCard title="Overdue" value={summary.overdue_count} subtitle={`GHS ${summary.overdue_amount.toLocaleString()} at risk`} glowColor={summary.overdue_count > 0 ? '#EF4444' : '#10B981'} />
-        <StatCard title="Outstanding" value={`GHS ${summary.total_outstanding.toLocaleString()}`} trend="Awaiting collection" glowColor="#C9A84C" />
-        <StatCard title="Paid Loans" value={summary.paid_loans} trend="Fully repaid" glowColor="#10B981" />
-        <StatCard title="Total Customers" value={summary.total_customers} trend="Registered borrowers" glowColor="#6366F1" />
-        <StatCard
-          title="Net Profit"
-          value={`GHS ${summary.profit.toLocaleString()}`}
-          subtitle={summary.profit >= 0 ? 'Profitable' : 'Loans still active'}
-          glowColor={summary.profit >= 0 ? '#10B981' : '#EF4444'}
-        />
+        <StatCard title="Outstanding" value={`GHS ${summary.total_outstanding.toLocaleString()}`} trend="Awaiting collection" glowColor="#6366F1" />
+        <StatCard title="Net Profit" value={`GHS ${summary.profit.toLocaleString()}`} subtitle={summary.profit >= 0 ? 'Profitable' : 'Loss'} glowColor={summary.profit >= 0 ? '#10B981' : '#EF4444'} />
       </div>
 
-      {/* Charts */}
+      {/* Stat Cards Row 2 — Loans + This Month */}
+      <p style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8, fontWeight: 600 }}>{thisMonth}</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+        <StatCard title="This Month Collected" value={`GHS ${summary.this_month_collected.toLocaleString()}`} trend={`${summary.this_month_payment_count} payments`} glowColor="#10B981" />
+        <StatCard title="This Month Disbursed" value={`GHS ${summary.this_month_disbursed.toLocaleString()}`} trend={`${summary.this_month_loan_count} new loans`} glowColor="#C9A84C" />
+        <StatCard title="Active Loans" value={summary.active_loans} subtitle={`${summary.total_loans} total`} glowColor="#6366F1" />
+        <StatCard title="Overdue" value={summary.overdue_count} subtitle={`GHS ${summary.overdue_amount.toLocaleString()} at risk`} glowColor={summary.overdue_count > 0 ? '#EF4444' : '#10B981'} />
+      </div>
+
+      {/* Charts Row */}
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, marginBottom: 20 }}>
+
+        {/* Monthly Collections Bar Chart */}
         <Glass>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>Payment Activity</div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 16 }}>Recent collections</div>
-          {chartData.length > 0 ? (
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>Monthly Collections</div>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 16 }}>Last 6 months</div>
+          {monthly_collections.length > 0 ? (
             <ResponsiveContainer width="100%" height={180}>
-              <AreaChart data={chartData}>
-                <defs>
-                  <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#C9A84C" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#C9A84C" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="name" tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.3)' }} axisLine={false} tickLine={false} />
+              <BarChart data={monthly_collections}>
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.3)' }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.3)' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ background: '#1A1E2E', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, fontSize: 12 }} formatter={(v) => [`GHS ${v.toLocaleString()}`, 'Amount']} />
-                <Area type="monotone" dataKey="amount" stroke="#C9A84C" strokeWidth={2} fill="url(#goldGrad)" />
-              </AreaChart>
+                <Tooltip
+                  contentStyle={{ background: '#1A1E2E', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, fontSize: 12 }}
+                  formatter={(v) => [`GHS ${parseFloat(v).toLocaleString()}`, 'Collected']}
+                />
+                <Bar dataKey="collected" fill="#C9A84C" radius={[4, 4, 0, 0]} />
+              </BarChart>
             </ResponsiveContainer>
           ) : (
-            <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: 13 }}>No payment data yet</div>
+            <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: 13 }}>No collection data yet</div>
           )}
         </Glass>
 
+        {/* Loan Portfolio Pie */}
         <Glass>
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>Loan Portfolio</div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>Status breakdown</div>
@@ -138,7 +177,7 @@ export default function Dashboard() {
                   <Tooltip contentStyle={{ background: '#1A1E2E', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, fontSize: 12 }} />
                 </PieChart>
               </ResponsiveContainer>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
                 {pieData.map((entry, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -151,10 +190,48 @@ export default function Dashboard() {
               </div>
             </>
           ) : (
-            <div style={{ height: 140, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: 13 }}>No data yet</div>
+            <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: 13 }}>No data yet</div>
           )}
         </Glass>
       </div>
+
+      {/* Upcoming Payments Widget */}
+      {upcoming_payments.length > 0 && (
+        <Glass style={{ marginBottom: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>⏰ Upcoming Payments</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Due in the next 7 days</div>
+            </div>
+            <ExportBtn onClick={() => exportCSV(upcoming_payments, 'upcoming-payments')} />
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead>
+              <tr>
+                {['Customer', 'Phone', 'Amount Due', 'Due Date', 'Days Left'].map(h => (
+                  <th key={h} style={{ textAlign: 'left', padding: '0 0 10px', fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 500 }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {upcoming_payments.map((p, i) => {
+                const d = daysUntil(p.due_date);
+                return (
+                  <tr key={i} style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                    <td style={{ padding: '10px 0', color: 'var(--text-primary)', fontWeight: 600 }}>{p.customer_name}</td>
+                    <td style={{ padding: '10px 0', color: 'var(--text-secondary)' }}>{p.customer_phone}</td>
+                    <td style={{ padding: '10px 0', color: 'var(--gold)', fontWeight: 600 }}>GHS {parseFloat(p.amount_due).toLocaleString()}</td>
+                    <td style={{ padding: '10px 0', color: 'var(--text-secondary)' }}>{new Date(p.due_date).toLocaleDateString('en-GB')}</td>
+                    <td style={{ padding: '10px 0' }}>
+                      <span style={{ color: d.color, fontWeight: 700, fontSize: 12 }}>{d.label}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Glass>
+      )}
 
       {/* Recent Tables */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -163,7 +240,10 @@ export default function Dashboard() {
         <Glass>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Recent Loans</span>
-            <Badge label={`${summary.total_loans} total`} type="gold" />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <Badge label={`${summary.total_loans} total`} type="gold" />
+              <ExportBtn onClick={() => exportCSV(recent_loans, 'recent-loans')} />
+            </div>
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
@@ -174,7 +254,9 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody>
-              {recent_loans.map(loan => (
+              {recent_loans.length === 0 ? (
+                <tr><td colSpan={3} style={{ padding: '20px 0', color: 'var(--text-muted)', fontSize: 12 }}>No loans yet</td></tr>
+              ) : recent_loans.map(loan => (
                 <tr key={loan.id} style={{ borderTop: '1px solid var(--border-subtle)' }}>
                   <td style={{ padding: '10px 0', color: 'var(--text-primary)', fontWeight: 500 }}>{loan.customer_name}</td>
                   <td style={{ padding: '10px 0', color: 'var(--text-secondary)' }}>GHS {parseFloat(loan.amount).toLocaleString()}</td>
@@ -189,7 +271,10 @@ export default function Dashboard() {
         <Glass>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Recent Payments</span>
-            <Badge label={`GHS ${summary.total_collected.toLocaleString()}`} type="green" />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <Badge label={`GHS ${summary.total_collected.toLocaleString()}`} type="green" />
+              <ExportBtn onClick={() => exportCSV(recent_payments, 'recent-payments')} />
+            </div>
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
@@ -200,7 +285,9 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody>
-              {recent_payments.map((p, i) => (
+              {recent_payments.length === 0 ? (
+                <tr><td colSpan={3} style={{ padding: '20px 0', color: 'var(--text-muted)', fontSize: 12 }}>No payments yet</td></tr>
+              ) : recent_payments.map((p, i) => (
                 <tr key={i} style={{ borderTop: '1px solid var(--border-subtle)' }}>
                   <td style={{ padding: '10px 0', color: 'var(--text-primary)', fontWeight: 500 }}>{p.customer_name}</td>
                   <td style={{ padding: '10px 0', color: 'var(--emerald)', fontWeight: 600 }}>GHS {parseFloat(p.amount_paid).toLocaleString()}</td>

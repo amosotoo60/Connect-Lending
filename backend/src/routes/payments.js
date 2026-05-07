@@ -55,8 +55,18 @@ router.post('/', async (req, res) => {
     notes
   } = req.body;
 
+  // Validate required fields
   if (!loan_id || !customer_id || !amount_paid || !payment_date) {
-    return res.status(400).json({ error: 'loan_id, customer_id, amount_paid and payment_date are required' });
+    return res.status(400).json({
+      error: 'loan_id, customer_id, amount_paid and payment_date are required'
+    });
+  }
+
+  // Validate amount is positive
+  if (parseFloat(amount_paid) <= 0) {
+    return res.status(400).json({
+      error: 'Payment amount must be greater than zero'
+    });
   }
 
   const client = await pool.connect();
@@ -110,7 +120,8 @@ router.post('/', async (req, res) => {
     await client.query(
       `INSERT INTO audit_logs (action, table_name, record_id, details)
        VALUES ($1, $2, $3, $4)`,
-      ['PAYMENT_RECORDED', 'payments', paymentResult.rows[0].id, JSON.stringify({ amount_paid, loan_id, customer_id })]
+      ['PAYMENT_RECORDED', 'payments', paymentResult.rows[0].id,
+       JSON.stringify({ amount_paid, loan_id, customer_id })]
     );
 
     await client.query('COMMIT');

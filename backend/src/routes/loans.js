@@ -62,8 +62,22 @@ router.post('/', async (req, res) => {
     created_by
   } = req.body;
 
+  // Validate required fields
   if (!customer_id || !amount || !interest_rate || !term_months || !disbursement_date) {
     return res.status(400).json({ error: 'Missing required loan fields' });
+  }
+
+  // Validate numbers
+  if (parseFloat(amount) <= 0) {
+    return res.status(400).json({ error: 'Loan amount must be greater than zero' });
+  }
+
+  if (parseFloat(interest_rate) < 0) {
+    return res.status(400).json({ error: 'Interest rate cannot be negative' });
+  }
+
+  if (parseInt(term_months) <= 0) {
+    return res.status(400).json({ error: 'Loan term must be at least 1 month' });
   }
 
   // Calculate due date
